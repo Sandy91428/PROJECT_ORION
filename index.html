@@ -1,0 +1,1871 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Orion AI — Voice Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Syne:wght@400;600;700;800&family=DM+Mono:ital,wght@0,300;0,400;1,300&family=DM+Sans:ital,opsz,wght@0,9..40,300;0,9..40,400;1,9..40,300&display=swap" rel="stylesheet" />
+<style>
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:        #03040d;
+    --surface:   rgba(255,255,255,0.04);
+    --surface2:  rgba(255,255,255,0.07);
+    --border:    rgba(255,255,255,0.10);
+    --accent:    #a78bfa;
+    --accent2:   #34d399;
+    --accent3:   #f472b6;
+    --text:      #f1f5ff;
+    --muted:     rgba(255,255,255,0.45);
+    --muted2:    rgba(255,255,255,0.30);
+    --user-bg:   rgba(167,139,250,0.12);
+    --ai-bg:     rgba(255,255,255,0.03);
+    --code-bg:   #080a18;
+    --glow:      rgba(167,139,250,0.30);
+    --glow2:     rgba(52,211,153,0.25);
+    --glow3:     rgba(244,114,182,0.25);
+    --radius:    16px;
+    --radius-sm: 10px;
+    --font-head: 'Syne', sans-serif;
+    --font-body: 'DM Sans', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+  }
+
+  html, body { height: 100%; background: var(--bg); color: var(--text); font-family: var(--font-body); font-size: 15px; line-height: 1.6; overflow: hidden; }
+
+  /* Star canvas + nebula */
+  #stars {
+    position: fixed; inset: 0; z-index: 0; pointer-events: none;
+    background: radial-gradient(ellipse 100% 80% at 50% 0%, #0a0520 0%, #03040d 60%);
+  }
+  #stars canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+  #stars::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background:
+      radial-gradient(ellipse 55% 40% at 15% 20%, rgba(124,58,237,0.16) 0%, transparent 65%),
+      radial-gradient(ellipse 40% 35% at 85% 75%, rgba(52,211,153,0.09) 0%, transparent 60%),
+      radial-gradient(ellipse 35% 30% at 70% 8%,  rgba(244,114,182,0.07) 0%, transparent 55%),
+      radial-gradient(ellipse 50% 45% at 50% 50%, rgba(167,139,250,0.03) 0%, transparent 70%);
+  }
+
+  /* ── Layout ── */
+  #layout { display: flex; height: 100vh; position: relative; z-index: 1; }
+
+  /* ── Sidebar ── */
+  #sidebar {
+    width: 270px; min-width: 270px;
+    background: rgba(8,6,20,0.85);
+    backdrop-filter: blur(20px);
+    border-right: 1px solid rgba(255,255,255,0.08);
+    display: flex; flex-direction: column;
+    transition: transform 0.3s ease, width 0.3s ease;
+    overflow: hidden; z-index: 10;
+  }
+  #sidebar.collapsed { width: 0; min-width: 0; border-right: none; }
+
+  .sidebar-header {
+    padding: 18px 14px 12px;
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    flex-shrink: 0;
+  }
+  .sidebar-title { font-family: var(--font-head); font-size: 13px; font-weight: 700; color: rgba(255,255,255,0.9); letter-spacing: 1px; text-transform: uppercase; white-space: nowrap; }
+  .btn-new-chat {
+    background: linear-gradient(135deg, rgba(167,139,250,0.2), rgba(52,211,153,0.15));
+    border: 1px solid rgba(167,139,250,0.3); color: var(--accent);
+    font-size: 11px; font-family: var(--font-mono); padding: 5px 10px;
+    border-radius: 20px; cursor: pointer; transition: all 0.2s; white-space: nowrap; letter-spacing: 0.5px;
+  }
+  .btn-new-chat:hover { background: linear-gradient(135deg, rgba(167,139,250,0.35), rgba(52,211,153,0.25)); box-shadow: 0 0 14px var(--glow); transform: translateY(-1px); }
+
+  /* Sidebar Tabs */
+  .sidebar-tab {
+    flex: 1; padding: 9px 6px; text-align: center; font-size: 11px; font-family: var(--font-mono);
+    color: var(--muted); cursor: pointer; border: none; background: none;
+    border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap; letter-spacing: 0.5px;
+  }
+  .sidebar-tab.active { color: var(--accent); border-bottom-color: var(--accent); background: rgba(167,139,250,0.05); }
+  .sidebar-tab:hover:not(.active) { color: rgba(255,255,255,0.85); }
+
+  /* Sessions tab */
+  #sessions-list { flex: 1; overflow-y: auto; padding: 8px; }
+  #sessions-list::-webkit-scrollbar { width: 3px; }
+  #sessions-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .session-item {
+    padding: 9px 10px; border-radius: 10px; cursor: pointer;
+    transition: background 0.15s; border: 1px solid transparent; margin-bottom: 3px;
+  }
+  .session-item:hover { background: rgba(167,139,250,0.08); border-color: rgba(167,139,250,0.18); }
+  .session-item.active { background: rgba(167,139,250,0.14); border-color: rgba(167,139,250,0.30); }
+  .session-title { font-size: 12.5px; color: var(--text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; line-height: 1.4; }
+  .session-meta { font-size: 10.5px; color: var(--muted); font-family: var(--font-mono); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .session-item-row { display: flex; align-items: flex-start; gap: 6px; }
+  .session-icon { font-size: 13px; margin-top: 1px; flex-shrink: 0; }
+  .session-info { flex: 1; min-width: 0; }
+  .btn-delete-session { background: none; border: none; color: var(--muted); font-size: 13px; cursor: pointer; padding: 1px 4px; border-radius: 4px; opacity: 0; transition: opacity 0.15s, color 0.15s; flex-shrink: 0; line-height: 1; }
+  .session-item:hover .btn-delete-session { opacity: 1; }
+  .btn-delete-session:hover { color: var(--accent3); }
+  .sidebar-date-group { font-size: 10px; color: var(--muted); font-family: var(--font-mono); text-transform: uppercase; letter-spacing: 1.5px; padding: 10px 10px 4px; }
+  .sidebar-empty { text-align: center; padding: 40px 14px; color: var(--muted); font-size: 12px; font-family: var(--font-mono); line-height: 1.8; }
+
+  /* History tab */
+  #history-panel { flex: 1; overflow-y: hidden; display: flex; flex-direction: column; min-height: 0; }
+  #history-panel::-webkit-scrollbar { width: 3px; }
+  #history-panel::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+  .history-items { flex: 1; overflow-y: auto; padding: 4px 8px 12px; min-height: 0; }
+  .history-items::-webkit-scrollbar { width: 3px; }
+  .history-items::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .history-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 10px 12px 6px; flex-shrink: 0; gap: 6px;
+  }
+  .history-count-badge {
+    font-size: 10px; font-family: var(--font-mono); color: var(--muted2);
+    background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.20);
+    padding: 2px 8px; border-radius: 20px;
+  }
+  .btn-clear-history {
+    background: none; border: 1px solid rgba(244,114,182,0.25); color: rgba(244,114,182,0.7);
+    font-size: 10px; font-family: var(--font-mono); padding: 3px 8px; border-radius: 20px;
+    cursor: pointer; transition: all 0.2s; letter-spacing: 0.5px;
+  }
+  .btn-clear-history:hover { border-color: var(--accent3); color: var(--accent3); box-shadow: 0 0 10px var(--glow3); }
+
+  .history-items { flex: 1; overflow-y: auto; padding: 4px 8px 12px; }
+
+  .history-turn {
+    padding: 10px 11px; border-radius: 10px; margin-bottom: 6px;
+    border: 1px solid var(--border); background: rgba(255,255,255,0.02);
+    cursor: pointer; transition: all 0.15s;
+    animation: fadeUp 0.25s ease both;
+    user-select: none;
+  }
+  .history-turn:hover { background: rgba(167,139,250,0.10); border-color: rgba(167,139,250,0.28); transform: translateX(2px); }
+  .history-turn:active { transform: translateX(0); }
+  .history-turn-header { display: flex; align-items: center; justify-content: space-between; margin-bottom: 5px; gap: 6px; }
+  .history-turn-ts { font-size: 9.5px; font-family: var(--font-mono); color: var(--muted); white-space: nowrap; }
+  .history-turn-badge { font-size: 9px; font-family: var(--font-mono); padding: 1px 6px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .hbadge-general { background: rgba(167,139,250,0.12); color: #c4b5fd; }
+  .hbadge-code    { background: rgba(52,211,153,0.10);  color: #6ee7b7; }
+  .hbadge-math    { background: rgba(244,114,182,0.10); color: #f9a8d4; }
+  .history-turn-user { font-size: 11.5px; color: var(--text); margin-bottom: 3px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-weight: 500; }
+  .history-turn-ai { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.5; }
+  .history-num { font-size: 9px; font-family: var(--font-mono); color: var(--muted); background: rgba(255,255,255,0.04); padding: 1px 5px; border-radius: 6px; flex-shrink: 0; }
+
+  .history-empty { text-align: center; padding: 32px 14px; color: var(--muted); font-size: 11.5px; font-family: var(--font-mono); line-height: 1.9; }
+  .history-tip { font-size: 10px; color: var(--muted); padding: 8px 12px 4px; font-family: var(--font-mono); line-height: 1.6; opacity: 0.7; }
+
+  /* Full history modal */
+  #history-modal {
+    display: none; position: fixed; inset: 0; z-index: 100;
+    background: rgba(3,4,13,0.88); backdrop-filter: blur(16px);
+    align-items: center; justify-content: center; padding: 20px;
+  }
+  #history-modal.open { display: flex; }
+  .history-modal-box {
+    background: rgba(8,6,22,0.97); border: 1px solid rgba(167,139,250,0.15);
+    border-radius: 20px; width: 100%; max-width: 680px;
+    max-height: 85vh; display: flex; flex-direction: column;
+    box-shadow: 0 40px 120px rgba(0,0,0,0.6), 0 0 0 1px rgba(123,111,255,0.08);
+    animation: modalIn 0.25s ease both;
+  }
+  @keyframes modalIn { from { opacity:0; transform:scale(0.96) translateY(10px); } to { opacity:1; transform:scale(1) translateY(0); } }
+  .history-modal-header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 18px 22px 14px; border-bottom: 1px solid var(--border); flex-shrink: 0;
+  }
+  .history-modal-title { font-family: var(--font-head); font-size: 16px; font-weight: 700; }
+  .history-modal-meta { font-size: 11px; font-family: var(--font-mono); color: var(--muted); margin-top: 2px; }
+  .history-modal-actions { display: flex; align-items: center; gap: 8px; }
+  .btn-modal-close { background: none; border: 1px solid var(--border); color: var(--muted); width: 30px; height: 30px; border-radius: 8px; cursor: pointer; font-size: 16px; display: flex; align-items: center; justify-content: center; transition: all 0.2s; }
+  .btn-modal-close:hover { border-color: var(--accent3); color: var(--accent3); }
+  .history-modal-body { flex: 1; overflow-y: auto; padding: 14px 22px; }
+  .history-modal-body::-webkit-scrollbar { width: 4px; }
+  .history-modal-body::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .history-modal-turn {
+    padding: 14px 16px; border-radius: 12px; margin-bottom: 10px;
+    border: 1px solid var(--border); background: rgba(255,255,255,0.02);
+    transition: background 0.15s;
+  }
+  .history-modal-turn:hover { background: rgba(123,111,255,0.04); }
+  .hmt-header { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+  .hmt-num { font-size: 10px; font-family: var(--font-mono); background: rgba(255,255,255,0.06); color: var(--muted); padding: 2px 7px; border-radius: 8px; }
+  .hmt-ts { font-size: 10px; font-family: var(--font-mono); color: var(--muted); flex: 1; }
+  .hmt-badge { font-size: 9px; font-family: var(--font-mono); padding: 1px 7px; border-radius: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+  .hmt-user { display: flex; gap: 8px; align-items: flex-start; margin-bottom: 6px; }
+  .hmt-ai { display: flex; gap: 8px; align-items: flex-start; }
+  .hmt-role { font-size: 10px; font-family: var(--font-mono); color: var(--muted); min-width: 36px; padding-top: 2px; }
+  .hmt-user .hmt-role { color: rgba(123,111,255,0.7); }
+  .hmt-ai .hmt-role { color: rgba(0,212,184,0.7); }
+  .hmt-msg { font-size: 12.5px; line-height: 1.6; color: var(--text); flex: 1; }
+  .hmt-user .hmt-msg { color: rgba(232,234,246,0.9); }
+  .hmt-ai .hmt-msg { color: var(--muted); font-size: 12px; }
+  .history-modal-empty { text-align: center; padding: 60px 20px; color: var(--muted); font-family: var(--font-mono); font-size: 13px; line-height: 2; }
+
+  /* sidebar overflow wrapper */
+  .sidebar-tab-content { display: none; flex: 1; flex-direction: column; overflow: hidden; }
+  .sidebar-tab-content.active { display: flex; }
+
+  /* ── Main ── */
+  #main { flex: 1; min-width: 0; display: grid; grid-template-rows: auto 1fr auto; overflow: hidden; padding: 0 16px; }
+
+  /* ── Header ── */
+  header { display: flex; align-items: center; justify-content: space-between; padding: 18px 0 14px; border-bottom: 1px solid rgba(255,255,255,0.07); }
+  .logo { display: flex; align-items: center; gap: 10px; }
+  .logo-orb { width: 52px; height: 52px; flex-shrink: 0; display: flex; align-items: center; justify-content: center; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .logo-orb svg { animation: orbitSpin 18s linear infinite; }
+  .welcome-orb { width: 110px; height: 110px; display: flex; align-items: center; justify-content: center; }
+  .welcome-orb svg { animation: orbitSpin 22s linear infinite; }
+  @keyframes orbitSpin { to { transform: rotate(360deg); } }
+  .logo-text { font-family: var(--font-head); font-size: 22px; font-weight: 800; letter-spacing: -0.5px; background: linear-gradient(135deg, #ffffff 0%, #c4b5fd 60%, #818cf8 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; text-shadow: none; }
+  .logo-sub { font-size: 11px; color: rgba(255,255,255,0.35); letter-spacing: 3px; text-transform: uppercase; font-family: var(--font-mono); }
+  .header-actions { display: flex; align-items: center; gap: 8px; }
+  .btn-header {
+    background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: rgba(255,255,255,0.7);
+    font-size: 12px; font-family: var(--font-mono); padding: 6px 14px;
+    border-radius: 20px; cursor: pointer; transition: all 0.2s; letter-spacing: 0.5px; backdrop-filter: blur(8px);
+  }
+  .btn-header:hover { border-color: rgba(167,139,250,0.5); color: var(--accent); box-shadow: 0 0 14px var(--glow); }
+  .btn-clear:hover { border-color: rgba(244,114,182,0.5); color: var(--accent3); box-shadow: 0 0 14px var(--glow3); }
+  .btn-history-modal:hover { border-color: rgba(52,211,153,0.5); color: var(--accent2); box-shadow: 0 0 14px var(--glow2); }
+  /* ── Visually Impaired Mode Button ── */
+  .btn-vi-mode {
+    display: inline-flex; align-items: center; gap: 7px;
+    padding: 5px 7px 5px 10px;
+    border-radius: 20px;
+    background: rgba(255,255,255,0.04);
+    border: 1px solid rgba(255,255,255,0.12);
+    color: rgba(255,255,255,0.50);
+    font-size: 11px; font-family: var(--font-mono); letter-spacing: 0.5px;
+    cursor: pointer; transition: all 0.25s ease;
+  }
+  .btn-vi-mode:hover {
+    border-color: rgba(167,139,250,0.4);
+    color: rgba(255,255,255,0.8);
+    background: rgba(167,139,250,0.07);
+  }
+  .btn-vi-mode .vi-icon {
+    display: flex; align-items: center; justify-content: center;
+    opacity: 0.6; transition: opacity 0.25s;
+  }
+  .btn-vi-mode .vi-label { white-space: nowrap; }
+  .btn-vi-mode .vi-toggle {
+    width: 30px; height: 17px; border-radius: 9px;
+    background: rgba(255,255,255,0.10);
+    border: 1px solid rgba(255,255,255,0.15);
+    position: relative; flex-shrink: 0;
+    transition: all 0.25s ease;
+  }
+  .btn-vi-mode .vi-toggle::after {
+    content: ''; position: absolute;
+    top: 2px; left: 2px;
+    width: 11px; height: 11px; border-radius: 50%;
+    background: rgba(255,255,255,0.35);
+    transition: all 0.25s ease;
+  }
+  .btn-vi-mode.on {
+    background: linear-gradient(135deg, rgba(124,92,255,0.18), rgba(52,211,153,0.10));
+    border-color: rgba(167,139,250,0.50);
+    color: rgba(255,255,255,0.92);
+    box-shadow: 0 0 18px rgba(124,92,255,0.20);
+  }
+  .btn-vi-mode.on .vi-icon { opacity: 1; color: var(--accent); }
+  .btn-vi-mode.on .vi-toggle {
+    background: linear-gradient(135deg, var(--accent), var(--accent2));
+    border-color: rgba(167,139,250,0.5);
+    box-shadow: 0 0 8px rgba(167,139,250,0.35);
+  }
+  .btn-vi-mode.on .vi-toggle::after {
+    left: 15px;
+    background: #fff;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.4);
+  }
+  .status-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent2); box-shadow: 0 0 8px var(--accent2); animation: pulse 2s ease-in-out infinite; }
+  @keyframes pulse { 0%,100%{opacity:1;transform:scale(1);}50%{opacity:0.5;transform:scale(0.8);} }
+  #btn-toggle-sidebar { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: rgba(255,255,255,0.5); width: 32px; height: 32px; border-radius: 8px; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+  #btn-toggle-sidebar:hover { border-color: rgba(167,139,250,0.4); color: var(--accent); box-shadow: 0 0 12px var(--glow); }
+  #btn-toggle-sidebar svg { width:15px; height:15px; fill:currentColor; }
+
+  /* ── Chat ── */
+  #chat { overflow-y: auto; padding: 20px 0 8px; display: flex; flex-direction: column; gap: 16px; scroll-behavior: smooth; }
+  #chat::-webkit-scrollbar { width: 4px; }
+  #chat::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  /* ── Welcome ── */
+  #welcome { display: flex; flex-direction: column; align-items: center; justify-content: center; height: 100%; gap: 24px; animation: fadeUp 0.6s ease both; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(20px);}to{opacity:1;transform:translateY(0);} }
+  .welcome-title { font-family: var(--font-head); font-size: 36px; font-weight: 800; text-align: center; letter-spacing: -1px; background: linear-gradient(135deg, #ffffff 0%, #e0d9ff 35%, #a78bfa 65%, #34d399 100%); -webkit-background-clip: text; -webkit-text-fill-color: transparent; background-clip: text; line-height: 1.1; }
+  .welcome-desc { color: rgba(255,255,255,0.45); text-align: center; max-width: 380px; font-size: 14px; line-height: 1.7; }
+  .welcome-chips { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; }
+  .chip { background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.12); color: rgba(255,255,255,0.6); font-size: 12px; padding: 7px 14px; border-radius: 20px; cursor: pointer; transition: all 0.2s; font-family: var(--font-mono); backdrop-filter: blur(6px); }
+  .chip:hover { border-color: rgba(167,139,250,0.5); color: #fff; background: rgba(167,139,250,0.12); box-shadow: 0 0 16px var(--glow); transform: translateY(-1px); }
+
+  /* ── Messages ── */
+  .msg { display: flex; gap: 12px; animation: fadeUp 0.3s ease both; }
+  .msg.user { flex-direction: row-reverse; }
+  .avatar { width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; font-size: 14px; font-weight: 700; font-family: var(--font-head); }
+  .avatar.ai { background: transparent; width: 32px; height: 32px; border-radius: 50%; flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: visible; }
+  .avatar.user { background: rgba(255,255,255,0.08); border: 1px solid rgba(255,255,255,0.14); color: rgba(255,255,255,0.7); }
+  .bubble { max-width: 75%; border-radius: var(--radius); padding: 12px 16px; line-height: 1.7; font-size: 14px; }
+  .msg.user .bubble { background: rgba(167,139,250,0.14); border: 1px solid rgba(167,139,250,0.25); border-radius: var(--radius) 4px var(--radius) var(--radius); color: #fff; }
+  .msg.ai .bubble { background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.09); border-radius: 4px var(--radius) var(--radius) var(--radius); backdrop-filter: blur(8px); }
+
+  .type-badge { display: inline-block; font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px; text-transform: uppercase; padding: 2px 8px; border-radius: 20px; margin-bottom: 8px; }
+  .type-general { background: rgba(167,139,250,0.15); color: #c4b5fd; border: 1px solid rgba(167,139,250,0.30); }
+  .type-code    { background: rgba(52,211,153,0.12);  color: #6ee7b7; border: 1px solid rgba(52,211,153,0.28); }
+  .type-math    { background: rgba(244,114,182,0.12); color: #f9a8d4; border: 1px solid rgba(244,114,182,0.28); }
+  .type-history { background: rgba(251,191,36,0.10);  color: #fcd34d; border: 1px solid rgba(251,191,36,0.22); }
+
+  .code-block { margin-top: 10px; background: var(--code-bg); border: 1px solid rgba(0,212,184,0.15); border-radius: var(--radius-sm); overflow: hidden; }
+  .code-header { display: flex; align-items: center; justify-content: space-between; padding: 6px 12px; background: rgba(0,212,184,0.05); border-bottom: 1px solid rgba(0,212,184,0.1); }
+  .code-lang { font-family: var(--font-mono); font-size: 10px; color: var(--accent2); letter-spacing: 1px; text-transform: uppercase; }
+  .btn-copy { background: none; border: none; color: var(--muted); font-size: 11px; font-family: var(--font-mono); cursor: pointer; padding: 2px 8px; border-radius: 4px; transition: color 0.2s; }
+  .btn-copy:hover { color: var(--accent2); }
+  pre { padding: 14px; overflow-x: auto; }
+  pre code { font-family: var(--font-mono); font-size: 12.5px; color: #c8d0f0; line-height: 1.8; white-space: pre; }
+
+  .audio-row { margin-top: 10px; display: flex; align-items: center; gap: 10px; }
+  .btn-play { display: flex; align-items: center; gap: 6px; background: rgba(167,139,250,0.10); border: 1px solid rgba(167,139,250,0.28); color: var(--accent); font-size: 12px; font-family: var(--font-mono); padding: 6px 14px; border-radius: 20px; cursor: pointer; transition: all 0.2s; letter-spacing: 0.5px; }
+  .btn-play:hover { background: rgba(167,139,250,0.18); box-shadow: 0 0 16px var(--glow); transform: translateY(-1px); }
+  .btn-play svg { width:12px; height:12px; fill:currentColor; }
+  .btn-play.playing { background: rgba(52,211,153,0.10); border-color: rgba(52,211,153,0.30); color: var(--accent2); box-shadow: 0 0 16px var(--glow2); }
+
+  /* VI Mode Replay button — only shown when VI mode is ON */
+  .btn-replay { display: none; align-items: center; gap: 6px; background: rgba(52,211,153,0.08); border: 1px solid rgba(52,211,153,0.28); color: var(--accent2); font-size: 12px; font-family: var(--font-mono); padding: 6px 14px; border-radius: 20px; cursor: pointer; transition: all 0.2s; letter-spacing: 0.5px; }
+  .btn-replay svg { width:12px; height:12px; fill:currentColor; }
+  .btn-replay:hover { background: rgba(52,211,153,0.16); box-shadow: 0 0 16px var(--glow2); transform: translateY(-1px); }
+  .btn-replay.playing { background: rgba(167,139,250,0.10); border-color: rgba(167,139,250,0.30); color: var(--accent); box-shadow: 0 0 16px var(--glow); }
+  /* When VI mode is active, swap visibility */
+  body.vi-active .btn-play { display: none; }
+  body.vi-active .btn-replay { display: flex; }
+
+  .warn-box { margin-top: 8px; padding: 8px 12px; background: rgba(244,114,182,0.07); border: 1px solid rgba(244,114,182,0.20); border-radius: var(--radius-sm); font-size: 11.5px; color: #f9a8d4; font-family: var(--font-mono); }
+
+  .thinking { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 13px; font-family: var(--font-mono); padding: 8px 0; }
+  .dots span { display: inline-block; width: 5px; height: 5px; border-radius: 50%; background: var(--accent); animation: blink 1.2s ease-in-out infinite; }
+  .dots span:nth-child(2) { animation-delay: 0.2s; background: var(--accent2); }
+  .dots span:nth-child(3) { animation-delay: 0.4s; background: var(--accent3); }
+  @keyframes blink { 0%,80%,100%{transform:scale(0.6);opacity:0.3;}40%{transform:scale(1);opacity:1;} }
+
+  /* ── History inline message ── */
+  .history-inline { margin-top: 6px; }
+  .history-inline-item {
+    padding: 9px 12px; margin-bottom: 6px; border-radius: 10px;
+    background: rgba(255,255,255,0.03); border: 1px solid rgba(255,255,255,0.07);
+    cursor: pointer; transition: background 0.15s;
+  }
+  .history-inline-item:hover { background: rgba(167,139,250,0.08); border-color: rgba(167,139,250,0.18); }
+  .hi-meta { display: flex; align-items: center; gap: 6px; margin-bottom: 4px; }
+  .hi-num { font-size: 9.5px; font-family: var(--font-mono); color: var(--muted); background: rgba(255,255,255,0.06); padding: 1px 5px; border-radius: 6px; }
+  .hi-ts { font-size: 9.5px; font-family: var(--font-mono); color: var(--muted); }
+  .hi-user { font-size: 12px; color: var(--text); font-weight: 500; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 2px; }
+  .hi-ai { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .history-view-all { display: inline-flex; align-items: center; gap: 5px; font-size: 11px; font-family: var(--font-mono); color: var(--accent); background: rgba(167,139,250,0.08); border: 1px solid rgba(167,139,250,0.22); padding: 5px 12px; border-radius: 20px; cursor: pointer; transition: all 0.15s; margin-top: 4px; }
+  .history-view-all:hover { background: rgba(167,139,250,0.16); box-shadow: 0 0 12px var(--glow); }
+
+  /* ── Input ── */
+  #input-area { padding: 12px 0 20px; border-top: 1px solid rgba(255,255,255,0.07); }
+  .input-wrap { display: flex; align-items: flex-end; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10); border-radius: var(--radius); padding: 10px 12px; transition: border-color 0.2s, box-shadow 0.2s; position: relative; backdrop-filter: blur(12px); }
+  .input-wrap:focus-within { border-color: rgba(167,139,250,0.45); box-shadow: 0 0 24px rgba(167,139,250,0.18); }
+  .input-wrap.recording { border-color: rgba(244,114,182,0.5); box-shadow: 0 0 24px rgba(244,114,182,0.18); animation: recpulse 1s ease-in-out infinite; }
+  @keyframes recpulse { 0%,100%{box-shadow:0 0 20px rgba(244,114,182,0.15);}50%{box-shadow:0 0 34px rgba(244,114,182,0.30);} }
+  #user-input { flex: 1; background: none; border: none; outline: none; color: #fff; font-family: var(--font-body); font-size: 14px; line-height: 1.5; resize: none; max-height: 120px; min-height: 24px; padding: 2px 0; }
+  #user-input::placeholder { color: rgba(255,255,255,0.28); }
+  .btn-icon { width: 36px; height: 36px; border-radius: 50%; border: none; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+  #btn-mic { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.12); }
+  #btn-mic:hover { color: var(--accent3); border-color: rgba(244,114,182,0.4); box-shadow: 0 0 14px var(--glow3); }
+  #btn-mic.active { background: rgba(244,114,182,0.12); color: var(--accent3); border-color: rgba(244,114,182,0.4); }
+  #btn-send { background: linear-gradient(135deg, var(--accent), var(--accent2)); color: #fff; box-shadow: 0 0 20px var(--glow); }
+  #btn-send:hover { transform: scale(1.07); box-shadow: 0 0 30px var(--glow); }
+  #btn-send:disabled { opacity:0.25; transform:none; cursor:not-allowed; }
+  .btn-icon svg { width:16px; height:16px; fill:currentColor; }
+
+  /* Image upload */
+  #btn-img { background: rgba(255,255,255,0.06); color: rgba(255,255,255,0.5); border: 1px solid rgba(255,255,255,0.12); position: relative; }
+  #btn-img:hover { color: var(--accent2); border-color: rgba(52,211,153,0.4); box-shadow: 0 0 14px var(--glow2); }
+  #btn-img.has-image { background: rgba(52,211,153,0.12); color: var(--accent2); border-color: rgba(52,211,153,0.35); }
+  .img-plus { position: absolute; top: -5px; right: -5px; width: 15px; height: 15px; border-radius: 50%; background: var(--accent2); color: #03040d; font-size: 12px; font-weight: 800; line-height: 15px; text-align: center; pointer-events: none; }
+  #file-input { display: none; }
+  .img-preview-wrap { padding: 6px 12px 6px; display: flex; align-items: center; gap: 10px; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.10); border-bottom: none; border-radius: var(--radius) var(--radius) 0 0; margin-bottom: -1px; backdrop-filter: blur(10px); }
+  .img-preview-wrap img { height: 60px; max-width: 160px; border-radius: 8px; border: 1px solid rgba(52,211,153,0.3); object-fit: cover; }
+  .btn-remove-img { background: none; border: none; color: var(--accent3); font-size: 18px; cursor: pointer; line-height: 1; padding: 2px 6px; border-radius: 4px; transition: opacity 0.2s; }
+  .btn-remove-img:hover { opacity: 0.7; }
+  .msg.user .img-attached { max-width: 220px; border-radius: 10px; border: 1px solid rgba(167,139,250,0.3); margin-bottom: 6px; display: block; }
+
+  /* Sidebar overlay (mobile) */
+  #sidebar-overlay { display: none; position: fixed; inset: 0; background: rgba(3,4,13,0.65); z-index: 9; }
+  #sidebar-overlay.visible { display: block; }
+
+  /* ── Responsive ── */
+  @media (max-width: 768px) {
+    #sidebar { position: fixed; left: 0; top: 0; bottom: 0; transform: translateX(0); box-shadow: 4px 0 24px rgba(0,0,0,0.5); }
+    #sidebar.collapsed { transform: translateX(-270px); width: 270px; min-width: 270px; }
+  }
+  @media (max-width: 600px) {
+    .bubble { max-width: 88%; }
+    .welcome-title { font-size: 26px; }
+  }
+</style>
+</head>
+<body>
+<div id="stars"><canvas id="star-canvas"></canvas></div>
+<script>
+// ── Animated Starfield ──
+(function(){
+  const canvas = document.getElementById('star-canvas');
+  const ctx = canvas.getContext('2d');
+  let W, H, stars = [], shootingStars = [];
+
+  function resize() {
+    W = canvas.width  = window.innerWidth;
+    H = canvas.height = window.innerHeight;
+  }
+
+  function randBetween(a, b) { return a + Math.random() * (b - a); }
+
+  function initStars() {
+    stars = [];
+    const count = Math.floor((W * H) / 3200);
+    for (let i = 0; i < count; i++) {
+      const layer = Math.random();
+      stars.push({
+        x: Math.random() * W,
+        y: Math.random() * H,
+        r: layer < 0.6 ? randBetween(0.3, 0.8) : layer < 0.88 ? randBetween(0.8, 1.4) : randBetween(1.4, 2.2),
+        alpha: randBetween(0.35, 1.0),
+        twinkleSpeed: randBetween(0.008, 0.025),
+        twinklePhase: Math.random() * Math.PI * 2,
+        // subtle color tint: mostly white, few warm/cool
+        hue: Math.random() < 0.12 ? randBetween(200, 260) : Math.random() < 0.06 ? randBetween(30, 60) : null
+      });
+    }
+  }
+
+  function spawnShootingStar() {
+    const startX = randBetween(W * 0.1, W * 0.9);
+    const startY = randBetween(0, H * 0.35);
+    const angle  = randBetween(20, 50) * Math.PI / 180;
+    const speed  = randBetween(6, 14);
+    shootingStars.push({
+      x: startX, y: startY,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed,
+      len: randBetween(80, 180),
+      alpha: 0,
+      phase: 'in', life: 0, maxLife: randBetween(55, 90),
+      trail: []
+    });
+  }
+
+  let frame = 0;
+  function draw() {
+    ctx.clearRect(0, 0, W, H);
+    frame++;
+
+    // Twinkling stars
+    for (const s of stars) {
+      s.twinklePhase += s.twinkleSpeed;
+      const a = s.alpha * (0.55 + 0.45 * Math.sin(s.twinklePhase));
+      ctx.beginPath();
+      if (s.hue !== null) {
+        ctx.fillStyle = `hsla(${s.hue}, 70%, 92%, ${a})`;
+      } else {
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+      }
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Shooting stars
+    if (frame % 280 === 0 && Math.random() < 0.55) spawnShootingStar();
+
+    for (let i = shootingStars.length - 1; i >= 0; i--) {
+      const ss = shootingStars[i];
+      ss.life++;
+      ss.x += ss.vx; ss.y += ss.vy;
+      ss.trail.push({ x: ss.x, y: ss.y });
+      if (ss.trail.length > 20) ss.trail.shift();
+
+      const progress = ss.life / ss.maxLife;
+      ss.alpha = progress < 0.2 ? progress / 0.2 : progress > 0.75 ? (1 - progress) / 0.25 : 1;
+
+      if (ss.trail.length >= 2) {
+        const grad = ctx.createLinearGradient(
+          ss.trail[0].x, ss.trail[0].y, ss.x, ss.y
+        );
+        grad.addColorStop(0, `rgba(255,255,255,0)`);
+        grad.addColorStop(0.5, `rgba(200,185,255,${ss.alpha * 0.4})`);
+        grad.addColorStop(1, `rgba(255,255,255,${ss.alpha})`);
+        ctx.beginPath();
+        ctx.moveTo(ss.trail[0].x, ss.trail[0].y);
+        for (const pt of ss.trail) ctx.lineTo(pt.x, pt.y);
+        ctx.strokeStyle = grad;
+        ctx.lineWidth = 1.5;
+        ctx.lineCap = 'round';
+        ctx.stroke();
+      }
+
+      // Head glow
+      const grd = ctx.createRadialGradient(ss.x, ss.y, 0, ss.x, ss.y, 4);
+      grd.addColorStop(0, `rgba(255,255,255,${ss.alpha * 0.9})`);
+      grd.addColorStop(1, `rgba(167,139,250,0)`);
+      ctx.beginPath();
+      ctx.arc(ss.x, ss.y, 4, 0, Math.PI * 2);
+      ctx.fillStyle = grd;
+      ctx.fill();
+
+      if (ss.life >= ss.maxLife || ss.x > W + 50 || ss.y > H + 50) {
+        shootingStars.splice(i, 1);
+      }
+    }
+
+    requestAnimationFrame(draw);
+  }
+
+  window.addEventListener('resize', () => { resize(); initStars(); });
+  resize();
+  initStars();
+  draw();
+})();
+</script>
+<div id="sidebar-overlay" onclick="toggleSidebar()"></div>
+
+<!-- History Modal -->
+<div id="history-modal">
+  <div class="history-modal-box">
+    <div class="history-modal-header">
+      <div>
+        <div class="history-modal-title">📜 Full Chat History</div>
+        <div class="history-modal-meta" id="modal-meta">Loading…</div>
+      </div>
+      <div class="history-modal-actions">
+        <button class="btn-clear-history" onclick="confirmClearHistory()" data-vi-label="Clear All">Clear All</button>
+        <button class="btn-modal-close" onclick="closeHistoryModal()" data-vi-label="Close">✕</button>
+      </div>
+    </div>
+    <div class="history-modal-body" id="history-modal-body">
+      <div class="history-modal-empty">Loading…</div>
+    </div>
+  </div>
+</div>
+
+<div id="layout">
+
+  <!-- Sidebar -->
+  <div id="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">Orion AI</div>
+    </div>
+
+    <!-- History Panel (only panel, no tabs) -->
+    <div id="history-panel" style="flex:1;display:flex;flex-direction:column;overflow:hidden;">
+      <div class="history-toolbar">
+        <span class="history-count-badge" id="history-count-badge" data-vi-label="You have 0 chat history out of 50">0 / 50</span>
+        <button class="btn-clear-history" onclick="confirmClearHistory()" data-vi-label="Clear All">Clear All</button>
+      </div>
+      <div class="history-tip" data-vi-label="History">Last 50 chats • click to open</div>
+      <div class="history-items" id="history-items">
+        <div class="history-empty">No history yet.<br>Start a conversation!</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Main -->
+  <div id="main">
+    <header>
+      <div class="logo">
+        <button id="btn-toggle-sidebar" onclick="toggleSidebar()" title="Toggle sidebar" data-vi-label="Sidebar">
+          <svg viewBox="0 0 24 24"><path d="M3 18h18v-2H3v2zm0-5h18v-2H3v2zm0-7v2h18V6H3z"/></svg>
+        </button>
+        <div class="logo-orb">
+          <canvas id="wd-logo-header" width="52" height="52" style="width:52px;height:52px;border-radius:50%;"></canvas>
+        </div>
+        <div>
+          <div class="logo-text">Orion</div>
+          <div class="logo-sub">AI Voice Agent</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <div class="status-dot" title="Online"></div>
+        <button class="btn-header" onclick="newChat()" title="Start a new chat" data-vi-label="New Chat">+ New Chat</button>
+
+        <button class="btn-vi-mode" id="btn-vi-mode" onclick="toggleVIMode()" title="Visually Impaired Mode">
+          <span class="vi-icon">
+            <svg viewBox="0 0 24 24" width="14" height="14" fill="currentColor"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zm0 12.5a5 5 0 1 1 0-10 5 5 0 0 1 0 10zm0-8a3 3 0 1 0 0 6 3 3 0 0 0 0-6z"/></svg>
+          </span>
+          <span class="vi-label">VI Mode</span>
+          <span class="vi-toggle" id="vi-toggle"></span>
+        </button>
+        <button class="btn-header btn-clear" onclick="clearChat()" data-vi-label="Clear Chat">Clear Chat</button>
+      </div>
+    </header>
+
+    <div id="chat">
+      <div id="welcome">
+        <div class="welcome-orb">
+          <canvas id="wd-logo-welcome" width="110" height="110" style="width:110px;height:110px;border-radius:50%;"></canvas>
+        </div>
+        <div>
+          <div class="welcome-title">Hello, I'm Orion.</div>
+          <div class="welcome-title" style="font-size:22px;margin-top:4px">How can I help you today?</div>
+        </div>
+        <div class="welcome-desc">
+          Ask me anything — I store your last 50 conversations.
+        </div>
+        <div class="welcome-chips">
+          <span class="chip" onclick="quickAsk('What is a noun?')">What is a noun?</span>
+          <span class="chip" onclick="quickAsk('Write a Python function to reverse a string')">Python reverse string</span>
+          <span class="chip" onclick="quickAsk('Explain quantum computing simply')">Quantum computing</span>
+        </div>
+      </div>
+    </div>
+
+    <div id="input-area">
+      <div id="img-preview-wrap" class="img-preview-wrap" style="display:none;">
+        <img id="img-preview" src="" alt="preview" />
+        <button class="btn-remove-img" onclick="removeImage()" title="Remove image">✕</button>
+      </div>
+      <div class="input-wrap" id="input-wrap">
+        <textarea id="user-input" rows="1" placeholder="Ask Orion anything… or try 'Show my chat history'" data-vi-label="Type your message here"></textarea>
+        <input type="file" id="file-input" accept="image/*" onchange="onImageSelected(event)" />
+        <button class="btn-icon" id="btn-img" title="Upload image" onclick="document.getElementById('file-input').click()" data-vi-label="Upload">
+          <svg viewBox="0 0 24 24"><path d="M21 19V5c0-1.1-.9-2-2-2H5c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h14c1.1 0 2-1.1 2-2zM8.5 13.5l2.5 3.01L14.5 12l4.5 6H5l3.5-4.5z"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-mic" title="Voice input" onclick="toggleMic()" data-vi-label="Mic">
+          <svg viewBox="0 0 24 24"><path d="M12 1a4 4 0 0 1 4 4v6a4 4 0 0 1-8 0V5a4 4 0 0 1 4-4zm-6 9a6 6 0 0 0 12 0h2a8 8 0 0 1-7 7.93V20h3v2H8v-2h3v-3.07A8 8 0 0 1 4 10z"/></svg>
+        </button>
+        <button class="btn-icon" id="btn-send" title="Send" onclick="sendMessage()" data-vi-label="Send">
+          <svg viewBox="0 0 24 24"><path d="M2 21l21-9L2 3v7l15 2-15 2z"/></svg>
+        </button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── Orion mini SVG logo (used in AI avatars) ──
+const ORION_MINI_SVG = `<canvas class="wd-avatar-canvas" width="32" height="32" style="width:32px;height:32px;border-radius:50%;"></canvas>`;
+
+// ── White Dwarf Logo Engine ──
+(function() {
+  // Stars seeded deterministically — same density formula as background (W*H/3200)
+  // For a 200x200 design space: 200*200/3200 = 12.5 per unit, scale by canvas area
+  // We precompute 160 positions in [0,1] space; actual count scaled at draw time
+  const STAR_SEED = [];
+  for (let i = 0; i < 160; i++) {
+    const layer = Math.abs(Math.sin(i * 73.1 + 0.5));
+    // radius matches background: small 60%, mid 28%, large 12%
+    const r = layer < 0.6 ? 0.3 + Math.abs(Math.sin(i * 53.3)) * 0.5
+            : layer < 0.88 ? 0.8 + Math.abs(Math.sin(i * 53.3)) * 0.6
+            : 1.4 + Math.abs(Math.sin(i * 53.3)) * 0.8;
+    // alpha matches background: 0.35–1.0
+    const alpha = 0.35 + Math.abs(Math.sin(i * 29.7)) * 0.65;
+    // twinkle speed matches background: 0.008–0.025
+    const twinkleSpeed = 0.008 + Math.abs(Math.sin(i * 97.1)) * 0.017;
+    const twinklePhase = Math.sin(i * 41.7) * Math.PI * 2;
+    // color tint: mostly white, ~12% blue, ~6% warm — same as background
+    const hue = (i % 100) < 12 ? 200 + Math.abs(Math.sin(i * 11.3)) * 60
+              : (i % 100) < 18 ? 30  + Math.abs(Math.sin(i * 17.1)) * 30
+              : null;
+    STAR_SEED.push({
+      x: Math.abs(Math.sin(i * 127.1 + 1.23)),
+      y: Math.abs(Math.sin(i * 311.7 + 2.45)),
+      r, alpha, twinkleSpeed, twinklePhase, hue
+    });
+  }
+
+  function drawWD(canvas, t) {
+    const ctx = canvas.getContext('2d');
+    const W = canvas.width, H = canvas.height;
+    const cx = W / 2, cy = H / 2;
+    const scale = W / 200;
+    const pulse = (Math.sin(t * 0.022) + 1) / 2;
+
+    // Transparent — blends with page background seamlessly
+    ctx.clearRect(0, 0, W, H);
+
+    // No nebula inside logo — pure dark space matching page background
+
+    // Stars — same density as background (W*H/3200), same style exactly
+    const starCount = Math.max(8, Math.floor((W * H) / 3200));
+    const useSeed = STAR_SEED.slice(0, Math.min(starCount, STAR_SEED.length));
+    const haloR = 0.30; // skip stars inside this fraction of canvas — dwarf glow covers them
+
+    for (const s of useSeed) {
+      const px = s.x * W, py = s.y * H;
+      // Skip stars inside the white dwarf's glow zone
+      const dx = (px - cx) / W, dy = (py - cy) / H;
+      if (Math.sqrt(dx*dx + dy*dy) < haloR) continue;
+
+      // Twinkle — identical formula to background: 0.55 + 0.45*sin
+      const phase = s.twinklePhase + t * s.twinkleSpeed;
+      const a = s.alpha * (0.55 + 0.45 * Math.sin(phase));
+
+      ctx.beginPath();
+      if (s.hue !== null) {
+        ctx.fillStyle = `hsla(${s.hue},70%,92%,${a})`;
+      } else {
+        ctx.fillStyle = `rgba(255,255,255,${a})`;
+      }
+      ctx.arc(px, py, s.r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+
+    // Outer halo — soft pink-blue
+    let g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 75 * scale);
+    g.addColorStop(0,    `rgba(220,185,235,${0.38 + pulse * 0.10})`);
+    g.addColorStop(0.25, `rgba(195,160,220,${0.20 + pulse * 0.06})`);
+    g.addColorStop(0.6,  `rgba(160,130,200,${0.07})`);
+    g.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 75 * scale, 0, Math.PI * 2); ctx.fill();
+
+    // Mid halo — warm pinkish white
+    g = ctx.createRadialGradient(cx, cy, 0, cx, cy, 52 * scale);
+    g.addColorStop(0,    `rgba(255,230,245,${0.48 + pulse * 0.12})`);
+    g.addColorStop(0.35, `rgba(240,200,230,${0.28 + pulse * 0.08})`);
+    g.addColorStop(0.75, `rgba(210,170,215,${0.09})`);
+    g.addColorStop(1,    'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, 52 * scale, 0, Math.PI * 2); ctx.fill();
+
+    // Main sphere — bigger (36 base) + pinkish-white tint
+    const R = (36 + pulse * 1.5) * scale;
+    g = ctx.createRadialGradient(cx - R * 0.22, cy - R * 0.22, R * 0.04, cx, cy, R);
+    g.addColorStop(0,    'rgba(255,252,255,1)');
+    g.addColorStop(0.10, 'rgba(255,238,245,1)');
+    g.addColorStop(0.28, 'rgba(248,215,235,0.99)');
+    g.addColorStop(0.52, 'rgba(235,185,218,0.97)');
+    g.addColorStop(0.76, 'rgba(200,148,195,0.92)');
+    g.addColorStop(1,    'rgba(155,100,170,0.50)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+    // Pink-rose cloud patches on surface
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+    function patch(ox, oy, rx, ry, rot, al) {
+      ctx.save();
+      ctx.translate(cx + ox * scale, cy + oy * scale);
+      ctx.rotate(rot);
+      const pg = ctx.createRadialGradient(0, 0, 0, 0, 0, rx * scale);
+      pg.addColorStop(0, `rgba(220,140,185,${al})`);
+      pg.addColorStop(0.45, `rgba(195,115,165,${al * 0.55})`);
+      pg.addColorStop(1, 'rgba(0,0,0,0)');
+      ctx.fillStyle = pg;
+      ctx.scale(1, ry / rx);
+      ctx.beginPath(); ctx.arc(0, 0, rx * scale, 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+    patch(-10, 4, 26, 18, -0.4, 0.28 + pulse * 0.04);
+    patch(13, -11, 20, 14, 0.3, 0.22);
+    patch(8, 14, 17, 11, 0.6, 0.16);
+    ctx.restore();
+
+    // Specular highlight — pure white top-left
+    ctx.save();
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.clip();
+    g = ctx.createRadialGradient(cx - R * 0.28, cy - R * 0.28, 0, cx - R * 0.28, cy - R * 0.28, R * 0.52);
+    g.addColorStop(0,   `rgba(255,255,255,${0.90 + pulse * 0.07})`);
+    g.addColorStop(0.18, 'rgba(255,245,250,0.55)');
+    g.addColorStop(0.5,  'rgba(245,225,238,0.15)');
+    g.addColorStop(1,   'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx - R * 0.28, cy - R * 0.28, R * 0.55, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+
+    // Limb darkening — warm rose-purple edge
+    g = ctx.createRadialGradient(cx, cy, R * 0.70, cx, cy, R);
+    g.addColorStop(0,    'rgba(0,0,0,0)');
+    g.addColorStop(0.65, 'rgba(100,30,80,0.08)');
+    g.addColorStop(1,    'rgba(80,20,70,0.30)');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+
+    // ── Orbiting shooting star ──
+    // Elliptical orbit tilted around the dwarf
+    const orbitA = 58 * scale;  // semi-major axis
+    const orbitB = 32 * scale;  // semi-minor axis
+    const orbitTilt = -0.42;    // tilt in radians
+    const orbitSpeed = 0.012;   // radians per frame
+    const angle = t * orbitSpeed;
+
+    // Tail: draw N trail segments fading out behind the head
+    const TAIL = 28;
+    const tailStep = 0.09; // angular gap between trail dots
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(orbitTilt);
+
+    for (let k = TAIL; k >= 0; k--) {
+      const a = angle - k * tailStep;
+      const tx = Math.cos(a) * orbitA;
+      const ty = Math.sin(a) * orbitB;
+      const frac = 1 - k / TAIL;           // 0 at tail end, 1 at head
+      const tailAlpha = frac * frac * 0.85; // quadratic fade
+      const dotR = (0.6 + frac * 2.2) * scale;
+
+      if (k === 0) {
+        // Head — bright glowing dot with a soft aura
+        // Aura
+        const aura = ctx.createRadialGradient(tx, ty, 0, tx, ty, dotR * 5);
+        aura.addColorStop(0, 'rgba(200,230,255,0.55)');
+        aura.addColorStop(0.4, 'rgba(160,210,255,0.20)');
+        aura.addColorStop(1, 'rgba(0,0,0,0)');
+        ctx.fillStyle = aura;
+        ctx.beginPath(); ctx.arc(tx, ty, dotR * 5, 0, Math.PI * 2); ctx.fill();
+        // Core
+        ctx.beginPath(); ctx.arc(tx, ty, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(230,245,255,0.98)';
+        ctx.fill();
+      } else {
+        // Tail segment — gradient from white-blue to purple
+        const r = Math.round(180 + frac * 60);
+        const gb = Math.round(160 + frac * 80);
+        ctx.beginPath(); ctx.arc(tx, ty, dotR, 0, Math.PI * 2);
+        ctx.fillStyle = `rgba(${r},${gb},255,${tailAlpha})`;
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+
+  // Animation loop shared across all registered canvases
+  const registry = new Map(); // canvas -> true
+  let frameT = 0;
+
+  function loop() {
+    frameT++;
+    for (const canvas of registry.keys()) {
+      if (document.contains(canvas)) {
+        drawWD(canvas, frameT);
+      } else {
+        registry.delete(canvas);
+      }
+    }
+    requestAnimationFrame(loop);
+  }
+
+  window._wdRegister = function(canvas) {
+    if (!registry.has(canvas)) {
+      registry.set(canvas, true);
+      if (registry.size === 1) loop(); // start loop on first registration
+    }
+  };
+
+  // Register static canvases on DOM ready
+  function registerStatic() {
+    const h = document.getElementById('wd-logo-header');
+    const w = document.getElementById('wd-logo-welcome');
+    if (h) window._wdRegister(h);
+    if (w) window._wdRegister(w);
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', registerStatic);
+  } else {
+    registerStatic();
+  }
+})();
+
+// ── State ──
+let isLoading = false;
+let selectedImageBase64 = null;
+let selectedImageMime = null;
+let recognition = null;
+let isRecording = false;
+let currentAudio = null;
+const chat = document.getElementById('chat');
+const input = document.getElementById('user-input');
+const welcome = document.getElementById('welcome');
+const sendBtn = document.getElementById('btn-send');
+const micBtn = document.getElementById('btn-mic');
+const inputWrap = document.getElementById('input-wrap');
+
+// Safety reset: if page reloaded mid-request, unlock UI
+sendBtn.disabled = false;
+
+// ── Textarea auto-resize ──
+input.addEventListener('input', () => {
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+});
+input.addEventListener('keydown', e => {
+  if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendMessage(); }
+});
+
+// ── Ctrl+V paste image ──
+document.addEventListener('paste', (e) => {
+  const items = e.clipboardData?.items;
+  if (!items) return;
+  for (const item of items) {
+    if (item.type.startsWith('image/')) {
+      e.preventDefault();
+      const file = item.getAsFile();
+      if (!file) continue;
+      const reader = new FileReader();
+      reader.onload = ev => {
+        selectedImageBase64 = ev.target.result;
+        selectedImageMime = file.type;
+        document.getElementById('img-preview').src = selectedImageBase64;
+        document.getElementById('img-preview-wrap').style.display = 'flex';
+        document.getElementById('btn-img').classList.add('has-image');
+        input.placeholder = 'Add a message or just send the image…';
+        input.focus();
+      };
+      reader.readAsDataURL(file);
+      break;
+    }
+  }
+});
+
+function quickAsk(text) {
+  input.value = text;
+  input.style.height = 'auto';
+  input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+  // Use setTimeout to let the DOM settle before sending (fixes first-message bug)
+  setTimeout(() => sendMessage(), 0);
+}
+
+function hideWelcome() {
+  if (!welcome) return;
+  welcome.style.display = 'none';
+}
+
+// ── Add user message ──
+function addUserMessage(text, imgB64, replay = false) {
+  hideWelcome();
+  const el = document.createElement('div');
+  el.className = 'msg user';
+  const avatar = document.createElement('div');
+  avatar.className = 'avatar user';
+  avatar.textContent = 'You';
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+  if (imgB64) {
+    const img = document.createElement('img');
+    img.src = imgB64; img.className = 'img-attached';
+    bubble.appendChild(img);
+  }
+  if (text) {
+    const p = document.createElement('div');
+    p.textContent = text;
+    bubble.appendChild(p);
+  }
+
+  el.appendChild(avatar);
+  el.appendChild(bubble);
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+  if (!replay) saveMessageToSession('user', { text, imgB64: imgB64 || null });
+}
+
+// ── Add AI message ──
+function addMessage(role, content, replay = false) {
+  hideWelcome();
+  const el = document.createElement('div');
+  el.className = `msg ${role}`;
+  const avatar = document.createElement('div');
+  avatar.className = `avatar ${role === 'ai' ? 'ai' : 'user'}`;
+  avatar.textContent = role === 'ai' ? '' : 'You';
+  if (role === 'ai') {
+    avatar.innerHTML = ORION_MINI_SVG;
+    const c = avatar.querySelector('.wd-avatar-canvas');
+    if (c && window._wdRegister) window._wdRegister(c);
+  }
+  const bubble = document.createElement('div');
+  bubble.className = 'bubble';
+
+  if (role === 'ai' && typeof content === 'object') {
+    const { answerType, explanationText, codeText, audioUrl, warning, isHistoryCmd, historyCmd, historyData } = content;
+
+    const badge = document.createElement('div');
+    badge.className = `type-badge type-${answerType === 'history' ? 'history' : answerType}`;
+    badge.textContent = answerType === 'history' ? 'history' : answerType;
+    bubble.appendChild(badge);
+
+    if (explanationText) {
+      const p = document.createElement('div');
+      p.textContent = explanationText;
+      bubble.appendChild(p);
+    }
+
+
+    // Render inline history if this was a history command
+    if (isHistoryCmd && historyCmd !== 'clear' && historyData && historyData.length > 0) {
+      const container = document.createElement('div');
+      container.className = 'history-inline';
+      historyData.forEach((turn, i) => {
+        const item = document.createElement('div');
+        item.className = 'history-inline-item';
+        const ts = new Date(turn.ts).toLocaleString(undefined, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+        const userPrev = (turn.user || '').slice(0, 70) + ((turn.user||'').length > 70 ? '…' : '');
+        const aiPrev = (turn.ai || '').slice(0, 100) + ((turn.ai||'').length > 100 ? '…' : '');
+        item.innerHTML = `
+          <div class="hi-meta">
+            <span class="hi-num">#${i+1}</span>
+            <span class="hi-ts">${escHtml(ts)}</span>
+          </div>
+          <div class="hi-user">You: ${escHtml(userPrev)}</div>
+          <div class="hi-ai">Orion: ${escHtml(aiPrev)}</div>`;
+        container.appendChild(item);
+      });
+      // View all button
+      const viewAll = document.createElement('div');
+      viewAll.className = 'history-view-all';
+      viewAll.innerHTML = '📋 View full history';
+      viewAll.onclick = () => openHistoryModal();
+      container.appendChild(viewAll);
+      bubble.appendChild(container);
+    }
+
+    if (codeText) {
+      const cb = document.createElement('div');
+      cb.className = 'code-block';
+      cb.innerHTML = `<div class="code-header"><span class="code-lang">Code</span><button class="btn-copy" onclick="copyCode(this)">Copy</button></div><pre><code>${escHtml(codeText)}</code></pre>`;
+      bubble.appendChild(cb);
+    }
+
+    // Audio row — Play button only if audioUrl exists
+    // Replay button always shown in VI mode (falls back to browser TTS if no audioUrl)
+    if (audioUrl || explanationText) {
+      const ar = document.createElement('div');
+      ar.className = 'audio-row';
+
+      // General user: Play button (only if Murf audio available)
+      if (audioUrl) {
+        const playBtn = document.createElement('button');
+        playBtn.className = 'btn-play';
+        playBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Play`;
+        playBtn.onclick = (e) => { e.stopPropagation(); playAudio(audioUrl, playBtn); };
+        ar.appendChild(playBtn);
+      }
+
+      // VI Mode: Replay button — always present for VI users
+      // Uses Murf audio if available, otherwise browser TTS on explanationText
+      const replayBtn = document.createElement('button');
+      replayBtn.className = 'btn-replay';
+      replayBtn.setAttribute('data-vi-label', 'Replay');
+      replayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay`;
+      if (audioUrl) {
+        // Murf audio available — play it, stop propagation so document click doesn't cancel
+        replayBtn.onclick = (e) => { e.stopPropagation(); playAudio(audioUrl, replayBtn); };
+      } else {
+        // No Murf audio — use browser TTS to read the response text
+        replayBtn.onclick = (e) => {
+          e.stopPropagation(); // prevent document click listener from cancelling speech
+          if (isAutoPlaying) return;
+          isAutoPlaying = true;
+          replayBtn.classList.add('playing');
+          replayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg> Playing…`;
+          window.speechSynthesis.cancel();
+          const utt = new SpeechSynthesisUtterance(explanationText);
+          utt.rate = 1.0; utt.pitch = 1.0; utt.volume = 1.0;
+          utt.onend = () => {
+            isAutoPlaying = false;
+            replayBtn.classList.remove('playing');
+            replayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay`;
+          };
+          utt.onerror = () => {
+            isAutoPlaying = false;
+            replayBtn.classList.remove('playing');
+            replayBtn.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay`;
+          };
+          window.speechSynthesis.speak(utt);
+        };
+      }
+      attachVIHover(replayBtn);
+      ar.appendChild(replayBtn);
+
+      bubble.appendChild(ar);
+    }
+
+    if (warning) {
+      const w = document.createElement('div');
+      w.className = 'warn-box';
+      w.textContent = '⚠ ' + warning;
+      bubble.appendChild(w);
+    }
+  } else {
+    bubble.textContent = typeof content === 'string' ? content : JSON.stringify(content);
+  }
+
+  el.appendChild(avatar);
+  el.appendChild(bubble);
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+  if (!replay && role === 'ai') saveMessageToSession('ai', { content });
+  return el;
+}
+
+// ── Thinking ──
+function addThinking() {
+  hideWelcome();
+  const el = document.createElement('div');
+  el.className = 'msg ai'; el.id = 'thinking';
+  el.innerHTML = `<div class="avatar ai">${ORION_MINI_SVG}</div><div class="bubble"><div class="thinking"><div class="dots"><span></span><span></span><span></span></div><span>Orion is thinking…</span></div></div>`;
+  const tc = el.querySelector('.wd-avatar-canvas');
+  if (tc && window._wdRegister) window._wdRegister(tc);
+  chat.appendChild(el);
+  chat.scrollTop = chat.scrollHeight;
+  return el;
+}
+
+// ── Send ──
+let autoPlayTimer = null;
+async function sendMessage() {
+  const text = input.value.trim();
+  if ((!text && !selectedImageBase64) || isLoading) return;
+  // Cancel any pending auto-play from previous message
+  clearTimeout(autoPlayTimer);
+  isLoading = true;
+  sendBtn.disabled = true;
+
+  // Safety: auto-unlock UI after 60s in case of network hang
+  const safetyTimer = setTimeout(() => {
+    isLoading = false;
+    sendBtn.disabled = false;
+  }, 60000);
+
+  const msgText = text || 'Please analyze this code image and find any errors or improvements.';
+  const imgB64 = selectedImageBase64;
+  const imgMime = selectedImageMime;
+
+  addUserMessage(msgText, imgB64);
+  updateSessionTitle(msgText);
+  input.value = '';
+  input.style.height = 'auto';
+  removeImage();
+
+  const thinkEl = addThinking();
+
+  try {
+    const resp = await fetch('/api/assist', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'same-origin',
+      body: JSON.stringify({ text: msgText, imageBase64: imgB64, imageMime: imgMime })
+    });
+    const data = await resp.json();
+    thinkEl.remove();
+
+    if (data.ok) {
+      addMessage('ai', {
+        answerType: data.answerType || 'general',
+        explanationText: data.explanationText || data.assistantText || '',
+        codeText: data.codeText || '',
+        audioUrl: data.audioUrl || null,
+        warning: data.warning || null,
+        isHistoryCmd: data.isHistoryCmd || false,
+        historyCmd: data.historyCmd || null,
+        historyData: data.historyData || null,
+      });
+      // Auto-play audio / speech if VI mode is on
+      if (viMode) {
+        if (data.audioUrl) {
+          autoPlayTimer = setTimeout(() => maybeAutoPlay(data.audioUrl), 300);
+        } else {
+          // Fallback: browser TTS for explanation text
+          const txt = data.explanationText || data.assistantText || '';
+          autoPlayTimer = setTimeout(() => maybeAutoSpeak(txt), 300);
+        }
+      }
+      // Refresh sidebar history tab after each exchange
+      refreshHistorySidebar();
+    } else {
+      addMessage('ai', { answerType: 'general', explanationText: 'Error: ' + (data.error || 'Unknown error'), codeText: '', audioUrl: null, warning: null });
+    }
+  } catch (err) {
+    thinkEl.remove();
+    addMessage('ai', { answerType: 'general', explanationText: 'Network error: ' + err.message, codeText: '', audioUrl: null, warning: null });
+  } finally {
+    clearTimeout(safetyTimer);
+    isLoading = false;
+    sendBtn.disabled = false;
+    input.focus();
+  }
+}
+
+// ── Clear current chat ──
+async function clearChat() {
+  // Stop any playing audio and speech first
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  window.speechSynthesis.cancel();
+  clearTimeout(viSpeakTimeout);
+  clearTimeout(autoPlayTimer);
+  isAutoPlaying = false;
+  document.querySelectorAll('.btn-play.playing, .btn-replay.playing').forEach(b => {
+    b.classList.remove('playing');
+    if (b.classList.contains('btn-replay')) {
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay';
+    } else {
+      b.innerHTML = '<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Play';
+    }
+  });
+  // Clear server-side session
+  try { await fetch('/api/clear', { method: 'POST', credentials: 'same-origin' }); } catch(e) {}
+  // Clear local session messages
+  const sess = getActiveSession();
+  if (sess) {
+    sess.messages = [];
+    sess.title = 'New conversation';
+    sess.ts = Date.now();
+    saveSessions();
+  }
+  // Remove all chat bubbles from DOM
+  Array.from(chat.children).forEach(c => { if (c.id !== 'welcome') c.remove(); });
+  // Show welcome screen
+  if (welcome) {
+    welcome.removeAttribute('style');
+  }
+  refreshHistorySidebar();
+}
+
+// ── Open a history turn in the main chat ──
+function openHistoryTurn(turn, idx) {
+  // Stop any playing audio or speech before loading history
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  window.speechSynthesis.cancel();
+  clearTimeout(viSpeakTimeout);
+  clearTimeout(autoPlayTimer);
+  isAutoPlaying = false;
+  const matchSess = sessions.find(s =>
+    s.messages && s.messages.some(m =>
+      m.role === 'user' && m.text && turn.user &&
+      m.text.slice(0, 50) === turn.user.slice(0, 50)
+    )
+  );
+  if (matchSess) {
+    setActiveSession(matchSess.id);
+  } else {
+    Array.from(chat.children).forEach(c => { if (c.id !== 'welcome') c.remove(); });
+    if (welcome) welcome.style.display = 'none';
+    addUserMessage(turn.user || '', null, true);
+    addMessage('ai', {
+      answerType: turn.type || 'general',
+      explanationText: turn.ai || '',
+      codeText: '', audioUrl: turn.audioUrl || null, warning: null
+    }, true);
+  }
+  if (window.innerWidth <= 768) toggleSidebar(false);
+}
+
+// ── Visually Impaired Mode ──
+let viMode = false;
+let viSpeakTimeout = null;
+let isAutoPlaying = false; // true while autoplay speech/audio is running
+
+// Speak text — only works when VI mode is ON
+function viSpeak(text) {
+  if (!viMode || !text) return;
+  if (isAutoPlaying) return; // block hover sounds during autoplay
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = 1.0; utt.pitch = 1.0; utt.volume = 1.0;
+  window.speechSynthesis.speak(utt);
+}
+
+// Special VI hover for history items — "You are on!" with expression, pause, then question
+function attachVIHoverHistory(el) {
+  if (!el || el._viAttached) return;
+  if (!el.getAttribute('data-vi-label')) return;
+  el._viAttached = true;
+  let historyTimeout = null;
+  el.addEventListener('mouseenter', () => {
+    if (!viMode) return;
+    if (isAutoPlaying) return;
+    clearTimeout(viSpeakTimeout);
+    clearTimeout(historyTimeout);
+    historyTimeout = setTimeout(() => {
+      const question = el.getAttribute('data-vi-label');
+      window.speechSynthesis.cancel();
+      const utt = new SpeechSynthesisUtterance(question);
+      utt.rate = 1.0;
+      utt.pitch = 1.0;
+      utt.volume = 1.0;
+      window.speechSynthesis.speak(utt);
+    }, 120);
+  });
+  el.addEventListener('mouseleave', () => {
+    clearTimeout(historyTimeout);
+    clearTimeout(viSpeakTimeout);
+    if (!isAutoPlaying) window.speechSynthesis.cancel();
+  });
+}
+
+// Attach VI hover to any element with data-vi-label.
+// Only fires when viMode is ON. Safe to call multiple times (guarded by _viAttached).
+function attachVIHover(el) {
+  if (!el || el._viAttached) return;
+  if (!el.getAttribute('data-vi-label')) return;
+  el._viAttached = true;
+  el.addEventListener('mouseenter', () => {
+    if (!viMode) return;
+    if (isAutoPlaying) return; // no hover sound while autoplay is running
+    clearTimeout(viSpeakTimeout);
+    const freshLabel = el.getAttribute('data-vi-label');
+    viSpeakTimeout = setTimeout(() => viSpeak(freshLabel), 120);
+  });
+  el.addEventListener('mouseleave', () => {
+    clearTimeout(viSpeakTimeout);
+    if (!isAutoPlaying) window.speechSynthesis.cancel();
+  });
+}
+
+// VI Mode button has its OWN always-on listener (works even when VI is OFF)
+// so a visually impaired user can discover it before enabling VI mode.
+function initVIButtonHover() {
+  const viBtn = document.getElementById('btn-vi-mode');
+  if (!viBtn) return;
+  let alwaysTimeout = null;
+  viBtn.addEventListener('mouseenter', () => {
+    if (isAutoPlaying) return; // no hover sound while autoplay is running
+    clearTimeout(alwaysTimeout);
+    alwaysTimeout = setTimeout(() => {
+      window.speechSynthesis.cancel();
+      const label = viMode
+        ? 'V I Mode On'
+        : 'V I Mode Off';
+      const utt = new SpeechSynthesisUtterance(label);
+      utt.rate = 1.0; utt.pitch = 1.0; utt.volume = 1.0;
+      window.speechSynthesis.speak(utt);
+    }, 120);
+  });
+  viBtn.addEventListener('mouseleave', () => {
+    clearTimeout(alwaysTimeout);
+    if (!isAutoPlaying) window.speechSynthesis.cancel();
+  });
+}
+
+// Attach VI hover to all static elements with data-vi-label on page load.
+// Dynamic elements (history items, replay buttons) call attachVIHover() directly.
+function initVIHovers() {
+  document.querySelectorAll('[data-vi-label]').forEach(attachVIHover);
+  initVIButtonHover(); // always-on, separate from general VI hover
+}
+
+function toggleVIMode() {
+  viMode = !viMode;
+  const btn = document.getElementById('btn-vi-mode');
+  if (viMode) {
+    btn.classList.add('on');
+    document.body.classList.add('vi-active');
+    btn.title = 'Visually Impaired Mode is ON. Click to turn off.';
+    // Cancel any pending speech then announce activation
+    window.speechSynthesis.cancel();
+    setTimeout(() => {
+      const utt = new SpeechSynthesisUtterance('V I Mode On');
+      utt.rate = 1.0; utt.pitch = 1.0; utt.volume = 1.0;
+      window.speechSynthesis.speak(utt);
+    }, 150);
+  } else {
+    btn.classList.remove('on');
+    document.body.classList.remove('vi-active');
+    btn.title = 'Visually Impaired Mode';
+    window.speechSynthesis.cancel();
+    clearTimeout(viSpeakTimeout);
+  }
+}
+
+// Auto-play Murf audio via the Replay button when VI mode is on
+function maybeAutoPlay(audioUrl) {
+  if (!viMode || !audioUrl) return;
+  const replayBtn = chat.querySelector('.msg.ai:last-child .btn-replay');
+  if (!replayBtn) return;
+  isAutoPlaying = true;
+  replayBtn.disabled = true;
+  replayBtn.style.opacity = '0.4';
+  replayBtn.style.cursor = 'not-allowed';
+  playAudio(audioUrl, replayBtn, () => {
+    isAutoPlaying = false;
+    replayBtn.disabled = false;
+    replayBtn.style.opacity = '';
+    replayBtn.style.cursor = '';
+  });
+}
+
+// Fallback: use browser TTS to speak response text when no Murf audio
+function maybeAutoSpeak(text) {
+  if (!viMode || !text) return;
+  isAutoPlaying = true;
+  // Speak directly (bypass viSpeak which blocks during isAutoPlaying)
+  window.speechSynthesis.cancel();
+  const utt = new SpeechSynthesisUtterance(text);
+  utt.rate = 1.0; utt.pitch = 1.0; utt.volume = 1.0;
+  utt.onend = () => { isAutoPlaying = false; };
+  utt.onerror = () => { isAutoPlaying = false; };
+  window.speechSynthesis.speak(utt);
+}
+
+function playAudio(url, btn, onDone) {
+  const isReplay = btn.classList.contains('btn-replay');
+  const playIcon = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>`;
+  const replayIcon = `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg>`;
+  const pauseIcon = `<svg viewBox="0 0 24 24"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>`;
+
+  if (currentAudio) {
+    currentAudio.pause(); currentAudio = null;
+    isAutoPlaying = false;
+    document.querySelectorAll('.btn-play.playing, .btn-replay.playing').forEach(b => {
+      b.classList.remove('playing');
+      b.innerHTML = b.classList.contains('btn-replay')
+        ? `${replayIcon} Replay`
+        : `${playIcon} Play`;
+    });
+    if (btn._url === url) { if (onDone) onDone(); return; }
+  }
+  btn._url = url;
+  const audio = new Audio(url);
+  currentAudio = audio;
+  btn.classList.add('playing');
+  btn.innerHTML = `${pauseIcon} Playing…`;
+  isAutoPlaying = true; // block hover sounds while any audio plays
+  audio.play().catch(() => {
+    btn.classList.remove('playing');
+    btn.innerHTML = isReplay ? `${replayIcon} Replay` : `${playIcon} Play`;
+    currentAudio = null;
+    isAutoPlaying = false;
+    if (onDone) onDone();
+  });
+  audio.onended = () => {
+    btn.classList.remove('playing');
+    btn.innerHTML = isReplay ? `${replayIcon} Replay` : `${playIcon} Play`;
+    currentAudio = null;
+    isAutoPlaying = false;
+    if (onDone) onDone();
+  };
+  audio.onerror = () => {
+    btn.classList.remove('playing');
+    btn.innerHTML = isReplay ? `${replayIcon} Replay` : `${playIcon} Play`;
+    currentAudio = null;
+    isAutoPlaying = false;
+    if (onDone) onDone();
+  };
+}
+
+// ── Copy code ──
+function copyCode(btn) {
+  const code = btn.closest('.code-block').querySelector('code').textContent;
+  navigator.clipboard.writeText(code).then(() => { btn.textContent = 'Copied!'; setTimeout(() => btn.textContent = 'Copy', 2000); });
+}
+
+// ── Mic ──
+function toggleMic() {
+  if (!('webkitSpeechRecognition' in window) && !('SpeechRecognition' in window)) {
+    alert('Speech recognition is not supported. Please use Chrome or Edge.');
+    return;
+  }
+  if (isRecording) { recognition.stop(); return; }
+  if (currentAudio) {
+    currentAudio.pause(); currentAudio = null;
+    isAutoPlaying = false;
+    document.querySelectorAll('.btn-play.playing, .btn-replay.playing').forEach(b => {
+      b.classList.remove('playing');
+      b.innerHTML = b.classList.contains('btn-replay')
+        ? `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay`
+        : `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Play`;
+    });
+  }
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  recognition = new SR();
+  recognition.lang = 'en-US';
+  recognition.interimResults = true;
+  recognition.continuous = false;
+
+  // Track transcript state
+  let finalTranscript = '';
+  let gotResult = false;
+  let hasError = false;
+
+  recognition.onstart = () => {
+    finalTranscript = '';
+    gotResult = false;
+    hasError = false;
+    isRecording = true;
+    micBtn.classList.add('active');
+    inputWrap.classList.add('recording');
+    input.placeholder = '🎙 Listening…';
+    // Stop any VI speech so mic can hear clearly
+    window.speechSynthesis.cancel();
+    clearTimeout(viSpeakTimeout);
+  };
+
+  recognition.onresult = e => {
+    gotResult = true;
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const result = e.results[i];
+      if (result.isFinal) {
+        finalTranscript += result[0].transcript;
+      } else {
+        interim += result[0].transcript;
+      }
+    }
+    const display = (finalTranscript + interim).trim();
+    if (display) {
+      input.value = display;
+      input.style.height = 'auto';
+      input.style.height = Math.min(input.scrollHeight, 120) + 'px';
+    }
+  };
+
+  recognition.onerror = e => {
+    hasError = true;
+    if (e.error !== 'no-speech') {
+      isRecording = false;
+      micBtn.classList.remove('active');
+      inputWrap.classList.remove('recording');
+      input.placeholder = 'Ask Orion anything… or try "Show my chat history"';
+      console.error('Speech error:', e.error);
+    }
+    // Don't clear finalTranscript or input.value here —
+    // onend will still fire and can use whatever was captured
+  };
+
+  recognition.onend = () => {
+    isRecording = false;
+    micBtn.classList.remove('active');
+    inputWrap.classList.remove('recording');
+    input.placeholder = 'Ask Orion anything… or try "Show my chat history"';
+
+    // Best available text: input.value first, then finalTranscript
+    const textToSend = input.value.trim() || finalTranscript.trim();
+
+    if (textToSend && !isLoading) {
+      input.value = textToSend;
+      // setTimeout gives browser time to finish speech API cleanup
+      // before we hit the DOM with a new message — critical for first message
+      setTimeout(() => {
+        if (input.value.trim()) sendMessage();
+      }, 100);
+    }
+  };
+
+  recognition.start();
+}
+
+// ── Image Upload ──
+function onImageSelected(e) {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = ev => {
+    selectedImageBase64 = ev.target.result;
+    selectedImageMime = file.type;
+    document.getElementById('img-preview').src = selectedImageBase64;
+    document.getElementById('img-preview-wrap').style.display = 'flex';
+    document.getElementById('btn-img').classList.add('has-image');
+    input.placeholder = 'Add a message or just send the image…';
+  };
+  reader.readAsDataURL(file);
+  e.target.value = '';
+}
+function removeImage() {
+  selectedImageBase64 = null; selectedImageMime = null;
+  document.getElementById('img-preview').src = '';
+  document.getElementById('img-preview-wrap').style.display = 'none';
+  document.getElementById('btn-img').classList.remove('has-image');
+  input.placeholder = 'Ask Orion anything… or try "Show my chat history"';
+}
+
+function escHtml(t) {
+  return String(t||'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+// ── ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ── CHAT HISTORY (localStorage sessions) ──
+// ── ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+const STORAGE_KEY = 'orion_sessions';
+const MAX_SESSIONS = 50;
+let sessions = [];
+let activeSessionId = null;
+
+function loadSessions() {
+  try { sessions = JSON.parse(localStorage.getItem(STORAGE_KEY) || '[]'); } catch(e) { sessions = []; }
+}
+function saveSessions() {
+  // Keep only last MAX_SESSIONS (trim oldest first — sessions is newest-first)
+  if (sessions.length > MAX_SESSIONS) sessions = sessions.slice(0, MAX_SESSIONS);
+  try { localStorage.setItem(STORAGE_KEY, JSON.stringify(sessions)); } catch(e) {}
+}
+function getActiveSession() { return sessions.find(s => s.id === activeSessionId) || null; }
+
+function createSession() {
+  // If over limit, remove oldest
+  while (sessions.length >= MAX_SESSIONS) sessions.pop();
+  const id = 'sess_' + Date.now();
+  const sess = { id, title: 'New conversation', ts: Date.now(), messages: [] };
+  sessions.unshift(sess);
+  activeSessionId = id;
+  saveSessions();
+  renderSidebar();
+  return sess;
+}
+
+function setActiveSession(id) {
+  activeSessionId = id;
+  // Stop any playing audio or speech when switching sessions
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  window.speechSynthesis.cancel();
+  clearTimeout(viSpeakTimeout);
+  clearTimeout(autoPlayTimer);
+  isAutoPlaying = false;
+  const sess = getActiveSession();
+  renderSidebar();
+  Array.from(chat.children).forEach(c => { if (c.id !== 'welcome') c.remove(); });
+  if (!sess || sess.messages.length === 0) {
+    if (welcome) { welcome.removeAttribute('style'); }
+  } else {
+    if (welcome) welcome.style.display = 'none';
+    sess.messages.forEach(m => {
+      if (m.role === 'user') addUserMessage(m.text, m.imgB64, true);
+      else addMessage('ai', m.content, true);
+    });
+    chat.scrollTop = chat.scrollHeight;
+  }
+  if (window.innerWidth <= 768) toggleSidebar(false);
+}
+
+function deleteSession(id, e) {
+  e.stopPropagation();
+  sessions = sessions.filter(s => s.id !== id);
+  saveSessions();
+  if (activeSessionId === id) {
+    if (sessions.length > 0) setActiveSession(sessions[0].id);
+    else { activeSessionId = null; Array.from(chat.children).forEach(c=>{ if(c.id!=='welcome') c.remove(); }); if(welcome) welcome.removeAttribute('style'); }
+  }
+  renderSidebar();
+}
+
+function updateSessionTitle(text) {
+  const sess = getActiveSession();
+  if (!sess) return;
+  if (sess.title === 'New conversation' || sess.messages.length <= 1) {
+    sess.title = text.length > 36 ? text.slice(0, 36) + '…' : text;
+    saveSessions(); renderSidebar();
+  }
+}
+
+function saveMessageToSession(role, data) {
+  const sess = getActiveSession();
+  if (!sess) return;
+  sess.ts = Date.now();
+  sess.messages.push({ role, ...data });
+  if (sess.messages.length > 80) sess.messages = sess.messages.slice(-80);
+  saveSessions();
+}
+
+function groupByDate(sessions) {
+  const now = new Date(); const today = now.toDateString();
+  const yesterday = new Date(now - 86400000).toDateString();
+  const groups = {};
+  sessions.forEach(s => {
+    const d = new Date(s.ts).toDateString();
+    let label = d === today ? 'Today' : d === yesterday ? 'Yesterday' : new Date(s.ts).toLocaleDateString(undefined, {month:'short', day:'numeric'});
+    if (!groups[label]) groups[label] = [];
+    groups[label].push(s);
+  });
+  return groups;
+}
+
+function renderSidebar() {
+  // Sessions list is not shown in sidebar (history-panel is shown instead)
+  // This is intentionally a no-op to avoid crashes on missing DOM elements
+}
+
+function newChat() {
+  createSession();
+  Array.from(chat.children).forEach(c => { if (c.id !== 'welcome') c.remove(); });
+  if (welcome) welcome.removeAttribute('style');
+  if (currentAudio) { currentAudio.pause(); currentAudio = null; }
+  window.speechSynthesis.cancel();
+  clearTimeout(viSpeakTimeout);
+  clearTimeout(autoPlayTimer);
+  isAutoPlaying = false;
+  fetch('/api/clear', { method: 'POST', credentials: 'same-origin' }).catch(()=>{});
+  refreshHistorySidebar();
+  if (window.innerWidth <= 768) toggleSidebar(false);
+}
+// ── ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+// ── SERVER-SIDE HISTORY (max 50 turns) ──
+// ── ━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+let cachedHistory = [];
+
+async function fetchHistory() {
+  try {
+    const r = await fetch('/api/history', { credentials: 'same-origin' });
+    const d = await r.json();
+    if (d.ok) { cachedHistory = d.turns || []; return cachedHistory; }
+  } catch(e) {}
+  return cachedHistory;
+}
+
+async function refreshHistorySidebar() {
+  const turns = await fetchHistory();
+  renderHistorySidebar(turns);
+}
+
+function renderHistorySidebar(turns) {
+  const container = document.getElementById('history-items');
+  const badge = document.getElementById('history-count-badge');
+  badge.textContent = `${turns.length} / 50`;
+  badge.setAttribute('data-vi-label', `You have ${turns.length} chat history out of 50`);
+
+  if (!turns || turns.length === 0) {
+    container.innerHTML = '<div class="history-empty">No history yet.<br>Start a conversation!</div>';
+    return;
+  }
+
+  container.innerHTML = '';
+  turns.forEach((turn, i) => {
+    const item = document.createElement('div');
+    item.className = 'history-turn';
+    item.title = 'Click to open this conversation';
+    const ts = new Date(turn.ts).toLocaleString(undefined, {month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    const badgeClass = `hbadge-${turn.type || 'general'}`;
+    const userPrev = (turn.user||'').slice(0, 60) + ((turn.user||'').length > 60 ? '...' : '');
+    const aiPrev = (turn.ai||'').slice(0, 90) + ((turn.ai||'').length > 90 ? '...' : '');
+    item.innerHTML = `
+      <div class="history-turn-header">
+        <span class="history-num">#${i+1}</span>
+        <span class="history-turn-ts">${escHtml(ts)}</span>
+        <span class="history-turn-badge ${badgeClass}">${turn.type || 'general'}</span>
+      </div>
+      <div class="history-turn-user">You: ${escHtml(userPrev)}</div>
+      <div class="history-turn-ai">Orion: ${escHtml(aiPrev)}</div>`;
+    // VI Mode: speak user's full question on hover
+    const fullQuestion = (turn.user || '').trim();
+    item.setAttribute('data-vi-label', fullQuestion);
+    attachVIHoverHistory(item);
+    item.addEventListener('click', () => openHistoryTurn(turn, i));
+    container.appendChild(item);
+  });
+}
+
+// ── History Modal ──
+async function openHistoryModal() {
+  document.getElementById('history-modal').classList.add('open');
+  const turns = await fetchHistory();
+  renderHistoryModal(turns);
+}
+
+function closeHistoryModal() {
+  document.getElementById('history-modal').classList.remove('open');
+}
+
+function renderHistoryModal(turns) {
+  const body = document.getElementById('history-modal-body');
+  const meta = document.getElementById('modal-meta');
+  meta.textContent = `${turns.length} conversation turn${turns.length !== 1 ? 's' : ''} stored (max 50) • newest first`;
+
+  if (!turns || turns.length === 0) {
+    body.innerHTML = '<div class="history-modal-empty">No history yet.<br>Start a conversation with Orion!</div>';
+    return;
+  }
+
+  body.innerHTML = '';
+  turns.forEach((turn, i) => {
+    const item = document.createElement('div');
+    item.className = 'history-modal-turn';
+    const ts = new Date(turn.ts).toLocaleString(undefined, {weekday:'short',month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'});
+    const badgeClass = `hbadge-${turn.type || 'general'}`;
+    const aiText = (turn.ai || '').length > 300 ? turn.ai.slice(0, 300) + '…' : turn.ai;
+    item.innerHTML = `
+      <div class="hmt-header">
+        <span class="hmt-num">#${i+1}</span>
+        <span class="hmt-ts">${escHtml(ts)}</span>
+        <span class="hmt-badge ${badgeClass}">${turn.type||'general'}</span>
+      </div>
+      <div class="hmt-user">
+        <span class="hmt-role">You</span>
+        <span class="hmt-msg">${escHtml(turn.user||'')}</span>
+      </div>
+      <div class="hmt-ai">
+        <span class="hmt-role">Orion</span>
+        <span class="hmt-msg">${escHtml(aiText)}</span>
+      </div>`;
+    body.appendChild(item);
+  });
+}
+
+async function confirmClearHistory() {
+  if (!confirm('Clear all chat history? This cannot be undone.')) return;
+  try {
+    await fetch('/api/history/clear', { method: 'POST', credentials: 'same-origin' });
+    cachedHistory = [];
+    window.speechSynthesis.cancel();
+    clearTimeout(viSpeakTimeout);
+    clearTimeout(autoPlayTimer);
+    isAutoPlaying = false;
+    renderHistorySidebar([]);
+    renderHistoryModal([]);
+  } catch(e) {}
+}
+
+// ── Sidebar tabs (history only) ──
+function switchTab(tab) {
+  // Only history tab remains - kept for backward compat
+  refreshHistorySidebar();
+}
+
+// ── Toggle Sidebar ──
+let sidebarOpen = true;
+function toggleSidebar(forceState) {
+  const sidebar = document.getElementById('sidebar');
+  const overlay = document.getElementById('sidebar-overlay');
+  if (forceState !== undefined) { sidebarOpen = !forceState; }
+  sidebarOpen = !sidebarOpen;
+  sidebar.classList.toggle('collapsed', !sidebarOpen);
+  if (overlay) overlay.classList.toggle('visible', sidebarOpen && window.innerWidth <= 768);
+}
+
+// Close modal on backdrop click
+document.getElementById('history-modal').addEventListener('click', function(e) {
+  if (e.target === this) closeHistoryModal();
+});
+
+// Init
+if (window.innerWidth <= 768) { document.getElementById('sidebar').classList.add('collapsed'); sidebarOpen = false; }
+loadSessions();
+if (sessions.length > 0) { activeSessionId = sessions[0].id; }
+else { createSession(); }
+refreshHistorySidebar();
+initVIHovers();
+
+// VI Mode: single click/tap anywhere stops autoplay speech instantly
+document.addEventListener('click', () => {
+  if (!viMode || !isAutoPlaying) return;
+  // Stop Murf audio
+  if (currentAudio) {
+    currentAudio.pause();
+    currentAudio = null;
+  }
+  // Stop browser TTS (covers TTS-based replay)
+  window.speechSynthesis.cancel();
+  // Reset ALL replay buttons
+  document.querySelectorAll('.btn-replay').forEach(b => {
+    b.classList.remove('playing');
+    b.disabled = false;
+    b.style.opacity = '';
+    b.style.cursor = '';
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M12 5V1L7 6l5 5V7c3.31 0 6 2.69 6 6s-2.69 6-6 6-6-2.69-6-6H4c0 4.42 3.58 8 8 8s8-3.58 8-8-3.58-8-8-8z"/></svg> Replay`;
+  });
+  // Reset play buttons
+  document.querySelectorAll('.btn-play.playing').forEach(b => {
+    b.classList.remove('playing');
+    b.innerHTML = `<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg> Play`;
+  });
+  clearTimeout(viSpeakTimeout);
+  isAutoPlaying = false;
+});
+</script>
+</body>
+</html>
